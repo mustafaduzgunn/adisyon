@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, money %}
+{% block title %}Veresiye · Adisyon{% endblock %}
+{% block content %}
+{% set debtors = accounts|selectattr('balance', 'gt', 0)|list|length %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Veresiye Hesapları</h1>
+    <p class="page-sub">Masa hesabından “Veresiye Yaz” ile eklenen borçlar burada izlenir.</p>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <span class="stat-ico">{{ icon('wallet', 18) }}</span>
+    <span class="stat-label">Toplam alacak</span>
+    <span class="stat-value">{{ money(total_debt) }}</span>
+  </div>
+  <div class="stat">
+    <span class="stat-ico">{{ icon('users', 18) }}</span>
+    <span class="stat-label">Hesap</span>
+    <span class="stat-value">{{ accounts|length }}</span>
+  </div>
+  <div class="stat">
+    <span class="stat-ico">{{ icon('alert', 18) }}</span>
+    <span class="stat-label">Borçlu</span>
+    <span class="stat-value">{{ debtors }}</span>
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('add_credit_account') }}" class="card inline-form">
+  <input type="text" class="input" name="name" placeholder="Ad Soyad" required>
+  <input type="text" class="input" name="phone" placeholder="Telefon (opsiyonel)" inputmode="tel">
+  <button type="submit" class="btn btn-primary">{{ icon('plus', 18) }} Hesap oluştur</button>
+</form>
+
+{% if accounts %}
+<div class="credit-grid">
+  {% for acc in accounts %}
+  <article class="card credit-card">
+    <div class="credit-top">
+      <span class="avatar avatar-lg">{{ acc.name[0]|upper }}</span>
+      <div class="who">
+        <strong>{{ acc.name }}</strong>
+        {% if acc.phone %}<span>{{ icon('phone', 14) }}{{ acc.phone }}</span>{% endif %}
+      </div>
+      <div class="balance">
+        <b>{{ money(acc.balance) }}</b>
+        <span class="pill {{ 'pill-debt' if acc.balance > 0 else 'pill-clear' }}"><i class="dot"></i>{{ 'Borçlu' if acc.balance > 0 else 'Borcu yok' }}</span>
+      </div>
+    </div>
+
+    <form method="post" action="{{ url_for('add_credit_payment', account_id=acc.id) }}" class="pay-form">
+      <input type="number" class="input" step="0.01" min="0.01" name="amount" placeholder="Ödeme tutarı (₺)" required>
+      {% if acc.balance > 0 %}<button type="button" class="btn btn-ghost" data-fill="{{ acc.balance }}">Tamamı</button>{% endif %}
+      <button type="submit" class="btn btn-primary">Ödeme Al</button>
+    </form>
+
+    <div class="pay-actions">
+      <span class="muted" style="font-size:12.5px">Bakiye 0 olunca hesap silinebilir.</span>
+      <form method="post" action="{{ url_for('delete_credit_account', account_id=acc.id) }}"
+            data-confirm="“{{ acc.name }}” veresiye hesabı silinecek." data-confirm-title="Hesabı sil" data-confirm-ok="Sil" data-confirm-tone="danger">
+        <button type="submit" class="btn btn-danger btn-sm">{{ icon('trash', 16) }} Sil</button>
+      </form>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty">
+  <span class="empty-ico">{{ icon('wallet', 24) }}</span>
+  <strong>Henüz veresiye hesabı yok</strong>
+  <span>Yukarıdan oluşturabilir ya da masa hesabını kapatırken ekleyebilirsiniz.</span>
+</div>
+{% endif %}
+{% endblock %}

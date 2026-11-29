@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon %}
+{% block title %}Menü · Adisyon{% endblock %}
+{% block content %}
+{% set item_total = items_by_cat.values()|map('length')|sum %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Menü</h1>
+    <p class="page-sub">{{ categories|length }} kategori · {{ item_total }} ürün</p>
+  </div>
+  <div class="head-actions">
+    <a href="{{ url_for('export_menu_csv') }}" class="btn">{{ icon('file', 18) }} CSV</a>
+    <a href="{{ url_for('export_menu_pdf') }}" class="btn">{{ icon('download', 18) }} PDF</a>
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('add_category') }}" class="card inline-form">
+  <input type="text" class="input" name="name" placeholder="Yeni kategori adı" required>
+  <button type="submit" class="btn btn-primary">{{ icon('plus', 18) }} Kategori ekle</button>
+</form>
+
+{% for cat in categories %}
+{% set cat_items = items_by_cat.get(cat.id, []) %}
+<section class="card cat-card">
+  <header class="card-head">
+    <div>
+      <h2>{{ cat.name }}</h2>
+      <span class="muted">{{ cat_items|length }} ürün</span>
+    </div>
+    <form method="post" action="{{ url_for('delete_category', cat_id=cat.id) }}"
+          data-confirm="“{{ cat.name }}” kategorisi ve içindeki tüm ürünler silinecek." data-confirm-title="Kategoriyi sil" data-confirm-ok="Sil" data-confirm-tone="danger">
+      <button type="submit" class="btn btn-danger btn-sm">{{ icon('trash', 16) }} Kategoriyi sil</button>
+    </form>
+  </header>
+
+  <ul class="rows">
+    {% for item in cat_items %}
+    <li class="row">
+      <form method="post" action="{{ url_for('delete_item_image', item_id=item.id) }}" class="img-form"
+            data-confirm="Ürün fotoğrafı kaldırılacak." data-confirm-title="Fotoğrafı kaldır" data-confirm-ok="Kaldır" data-confirm-tone="danger">
+        <label class="thumb" title="Fotoğraf yükle / değiştir">
+          <input type="file" accept="image/*" hidden data-upload="{{ url_for('upload_item_image', item_id=item.id) }}">
+          {% if item.image %}<img src="{{ url_for('uploaded_file', filename=item.image) }}" alt="{{ item.name }}" loading="lazy">{% else %}{{ icon('camera', 20) }}{% endif %}
+        </label>
+        {% if item.image %}<button type="submit" class="thumb-remove" aria-label="Fotoğrafı kaldır">{{ icon('x', 12) }}</button>{% endif %}
+      </form>
+      <form method="post" action="{{ url_for('update_item', item_id=item.id) }}" class="row-form" data-dirty>
+        <input type="text" class="input" name="name" value="{{ item.name }}" required aria-label="Ürün adı">
+        <div class="price-field">
+          <input type="number" class="input" step="0.01" min="0" name="price" value="{{ item.price }}" required aria-label="Fiyat">
+          <span class="suffix">₺</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" name="active" {{ 'checked' if item.active }}>
+          <span class="switch-ui"></span><span>Aktif</span>
+        </label>
+        <button type="submit" class="btn btn-sm save-btn">Kaydet</button>
+      </form>
+      <form method="post" action="{{ url_for('delete_item', item_id=item.id) }}"
+            data-confirm="“{{ item.name }}” menüden silinecek. Geçmiş siparişler etkilenmez." data-confirm-title="Ürünü sil" data-confirm-ok="Sil" data-confirm-tone="danger">
+        <button type="submit" class="btn btn-danger btn-sm btn-icon" aria-label="{{ item.name }} ürününü sil">{{ icon('trash', 16) }}</button>
+      </form>
+    </li>
+    {% else %}
+    <li class="row"><span class="empty-note">Bu kategoride henüz ürün yok.</span></li>
+    {% endfor %}
+  </ul>
+
+  <form method="post" action="{{ url_for('add_item') }}" class="add-row">
+    <input type="hidden" name="category_id" value="{{ cat.id }}">
+    <input type="text" class="input" name="name" placeholder="Yeni ürün adı" required>
+    <div class="price-field">
+      <input type="number" class="input" step="0.01" min="0" name="price" placeholder="Fiyat" required>
+      <span class="suffix">₺</span>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">{{ icon('plus', 16) }} Ürün ekle</button>
+  </form>
+</section>
+{% else %}
+<div class="card empty">
+  <span class="empty-ico">{{ icon('book', 24) }}</span>
+  <strong>Henüz kategori yok</strong>
+  <span>Yukarıdan ilk kategorinizi ekleyin.</span>
+</div>
+{% endfor %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  /* Fotoğrafı yüklemeden önce tarayıcıda küçült (telefon fotoğrafları 5-8 MB olabiliyor) */
+  function shrink(file, max) {
+    return new Promise(function (resolve) {
+      if (!file.type || file.type.indexOf('image/') !== 0) return resolve(file);
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, max / Math.max(img.width, img.height));
+        var c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) { resolve(b || file); }, 'image/jpeg', 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+
+  document.addEventListener('change', function (e) {
+    var input = e.target.closest('input[type=file][data-upload]');
+    if (!input || !input.files.length) return;
+    var label = input.closest('.thumb');
+    label.classList.add('is-loading');
+    shrink(input.files[0], 800).then(function (blob) {
+      var fd = new FormData();
+      fd.append('image', blob, 'photo.jpg');
+      return fetch(input.dataset.upload, { method: 'POST', body: fd, credentials: 'same-origin' });
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) throw new Error(d.error || 'Yükleme başarısız.');
+        location.reload();
+      });
+    }).catch(function (err) {
+      label.classList.remove('is-loading');
+      input.value = '';
+      showToast(err.message, 'error');
+    });
+  });
+})();
+</script>
+{% endblock %}

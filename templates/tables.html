@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, money %}
+{% block title %}Masalar · Adisyon{% endblock %}
+{% block content %}
+{% set occupied_n = tables|selectattr('order_id')|list|length %}
+{% set open_total = tables|sum(attribute='total') %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Masalar</h1>
+    <p class="page-sub">Açık adisyon toplamı: <strong id="open-total">{{ money(open_total) }}</strong></p>
+  </div>
+  <div class="chips" role="group" aria-label="Masa filtresi">
+    <button type="button" class="chip active" data-filter="all">Tümü <span class="chip-count" id="cnt-all">{{ tables|length }}</span></button>
+    <button type="button" class="chip" data-filter="occupied">Dolu <span class="chip-count" id="cnt-occupied">{{ occupied_n }}</span></button>
+    <button type="button" class="chip" data-filter="free">Boş <span class="chip-count" id="cnt-free">{{ tables|length - occupied_n }}</span></button>
+  </div>
+</div>
+
+{% if tables %}
+<div class="table-grid" id="table-grid">
+  {% for t in tables %}
+  {% set occ = t.order_id is not none %}
+  <a class="table-card {{ 'occupied' if occ else 'free' }}" href="{{ url_for('table_detail', table_id=t.id) }}"
+     data-table-id="{{ t.id }}" data-state="{{ 'occupied' if occ else 'free' }}">
+    <div class="tc-top">
+      <span class="tc-icon">{{ icon('table', 18) }}</span>
+      <span class="pill {{ 'pill-occupied' if occ else 'pill-free' }}"><i class="dot"></i><span class="pill-text">{{ 'Dolu' if occ else 'Boş' }}</span></span>
+    </div>
+    <div class="tc-name">{{ t.name }}</div>
+    <div class="tc-total {{ '' if occ else 'is-empty' }}">{{ money(t.total) if occ else 'Sipariş yok' }}</div>
+  </a>
+  {% endfor %}
+</div>
+<div class="empty" id="filter-empty" hidden>
+  <span class="empty-ico">{{ icon('inbox', 24) }}</span>
+  <strong>Bu filtrede masa yok</strong>
+</div>
+{% else %}
+<div class="card empty">
+  <span class="empty-ico">{{ icon('table', 24) }}</span>
+  <strong>Henüz masa eklenmemiş</strong>
+  {% if current_role == 'admin' %}<a class="btn btn-primary" href="{{ url_for('admin_tables') }}">Masa ekle</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var grid = document.getElementById('table-grid');
+  if (!grid) return;
+  var cards = Array.prototype.slice.call(grid.querySelectorAll('.table-card'));
+  var filter = 'all';
+  var emptyMsg = document.getElementById('filter-empty');
+
+  function applyFilter() {
+    var visible = 0;
+    cards.forEach(function (c) {
+      var show = filter === 'all' || c.dataset.state === filter;
+      c.hidden = !show;
+      if (show) visible++;
+    });
+    emptyMsg.hidden = visible !== 0;
+  }
+
+  document.querySelectorAll('[data-filter]').forEach(function (chip) {
+    chip.addEventListener('click', function () {
+      filter = chip.dataset.filter;
+      document.querySelectorAll('[data-filter]').forEach(function (c) { c.classList.toggle('active', c === chip); });
+      applyFilter();
+    });
+  });
+
+  function refresh() {
+    fetch("{{ url_for('api_tables') }}", { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.length !== cards.length) { location.reload(); return; }
+        var occ = 0, sum = 0;
+        data.forEach(function (t) {
+          var card = grid.querySelector('.table-card[data-table-id="' + t.id + '"]');
+          if (!card) return;
+          card.dataset.state = t.occupied ? 'occupied' : 'free';
+          card.classList.toggle('occupied', t.occupied);
+          card.classList.toggle('free', !t.occupied);
+          card.querySelector('.tc-name').textContent = t.name;
+          var pill = card.querySelector('.pill');
+          pill.className = 'pill ' + (t.occupied ? 'pill-occupied' : 'pill-free');
+          pill.querySelector('.pill-text').textContent = t.occupied ? 'Dolu' : 'Boş';
+          var total = card.querySelector('.tc-total');
+          total.classList.toggle('is-empty', !t.occupied);
+          total.textContent = t.occupied ? fmtMoney(t.total) : 'Sipariş yok';
+          if (t.occupied) { occ++; sum += t.total; }
+        });
+        document.getElementById('cnt-all').textContent = data.length;
+        document.getElementById('cnt-occupied').textContent = occ;
+        document.getElementById('cnt-free').textContent = data.length - occ;
+        document.getElementById('open-total').textContent = fmtMoney(sum);
+        applyFilter();
+      })
+      .catch(function () { /* bağlantı kesilirse sessizce yeniden dener */ });
+  }
+  setInterval(refresh, 4000);
+})();
+</script>
+{% endblock %}

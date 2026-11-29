@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon %}
+{% block title %}Masa Ayarı · Adisyon{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Masa Ayarı</h1>
+    <p class="page-sub">{{ tables|length }} masa tanımlı</p>
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('add_table') }}" class="card inline-form">
+  <input type="text" class="input" name="name" placeholder="Yeni masa adı (boş bırakırsanız otomatik verilir)">
+  <button type="submit" class="btn btn-primary">{{ icon('plus', 18) }} Masa ekle</button>
+</form>
+
+<div class="card">
+  <ul class="rows">
+    {% for t in tables %}
+    <li class="row">
+      <span class="tc-icon">{{ icon('table', 18) }}</span>
+      <form method="post" action="{{ url_for('rename_table', table_id=t.id) }}" class="row-form" data-dirty>
+        <input type="text" class="input" name="name" value="{{ t.name }}" required aria-label="Masa adı">
+        <button type="submit" class="btn btn-sm save-btn">Kaydet</button>
+      </form>
+      <form method="post" action="{{ url_for('delete_table', table_id=t.id) }}"
+            data-confirm="“{{ t.name }}” silinecek. Açık hesabı olan masa silinemez." data-confirm-title="Masayı sil" data-confirm-ok="Sil" data-confirm-tone="danger">
+        <button type="submit" class="btn btn-danger btn-sm btn-icon" aria-label="{{ t.name }} masasını sil">{{ icon('trash', 16) }}</button>
+      </form>
+    </li>
+    {% else %}
+    <li class="row"><span class="empty-note">Henüz masa yok.</span></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

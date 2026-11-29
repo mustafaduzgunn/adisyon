@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, money, num %}
+{% block title %}Kazanç · Adisyon{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Kazanç</h1>
+    <p class="page-sub">Kapatılan hesaplara göre günlük ciro (nakit/kart + veresiye)</p>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <span class="stat-ico">{{ icon('calendar', 18) }}</span>
+    <span class="stat-label">Bugün</span>
+    <span class="stat-value">{{ money(today_total) }}</span>
+  </div>
+  <div class="stat">
+    <span class="stat-ico">{{ icon('trend', 18) }}</span>
+    <span class="stat-label">Bu hafta</span>
+    <span class="stat-value">{{ money(week_total) }}</span>
+  </div>
+  <div class="stat">
+    <span class="stat-ico">{{ icon('wallet', 18) }}</span>
+    <span class="stat-label">Bu ay</span>
+    <span class="stat-value">{{ money(month_total) }}</span>
+  </div>
+</div>
+
+{% if chart_days %}
+<section class="card" style="margin-bottom:16px">
+  <div class="card-head">
+    <h2>Son 30 gün</h2>
+    <div class="legend">
+      <span><i class="lg-cash"></i>Nakit/Kart</span>
+      <span><i class="lg-credit"></i>Veresiye</span>
+    </div>
+  </div>
+
+  <div class="chart-readout" id="chart-readout" aria-live="polite"></div>
+
+  <div class="chart">
+    <div class="y-axis" aria-hidden="true">
+      <span>{{ num(max_total) }}</span>
+      <span>{{ num(max_total / 2) }}</span>
+      <span>0</span>
+    </div>
+    <div class="plot" id="plot">
+      <div class="plot-inner">
+        <div class="gl-wrap" aria-hidden="true">
+          <i class="gl" style="top:0"></i><i class="gl" style="top:50%"></i><i class="gl" style="top:100%"></i>
+        </div>
+        <div class="bars" id="bars">
+          {% for d in chart_days %}
+          <button type="button" class="bar-col" data-day="{{ d.day }}" data-cash="{{ d.cash_total }}" data-credit="{{ d.credit_total }}" data-total="{{ d.day_total }}"
+                  aria-label="{{ d.day[8:10] }}.{{ d.day[5:7] }}: {{ num(d.day_total) }} ₺">
+            <span class="bar">
+              <span class="seg-cash" style="height:{{ (d.cash_total / max_total * 100)|round(2) }}%"></span>
+              <span class="seg-credit" style="height:{{ (d.credit_total / max_total * 100)|round(2) }}%"></span>
+            </span>
+            <span class="bar-label">{{ d.day[8:10] }}.{{ d.day[5:7] }}</span>
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Günlük döküm</h2></div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>Tarih</th><th class="num">Nakit/Kart</th><th class="num">Veresiye</th><th class="num">Toplam</th></tr>
+      </thead>
+      <tbody>
+        {% for d in chart_days|reverse %}
+        <tr>
+          <td>{{ d.day[8:10] }}.{{ d.day[5:7] }}.{{ d.day[0:4] }}</td>
+          <td class="num">{{ money(d.cash_total) }}</td>
+          <td class="num">{{ money(d.credit_total) }}</td>
+          <td class="num"><strong>{{ money(d.day_total) }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>Toplam</td>
+          <td class="num">{{ money(chart_days|sum(attribute='cash_total')) }}</td>
+          <td class="num">{{ money(chart_days|sum(attribute='credit_total')) }}</td>
+          <td class="num">{{ money(chart_days|sum(attribute='day_total')) }}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</section>
+{% else %}
+<div class="card empty">
+  <span class="empty-ico">{{ icon('trend', 24) }}</span>
+  <strong>Henüz kapatılmış hesap yok</strong>
+  <span>İlk hesap kapatıldığında kazanç grafiği burada görünecek.</span>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var bars = document.getElementById('bars');
+  if (!bars) return;
+  var cols = Array.prototype.slice.call(bars.querySelectorAll('.bar-col'));
+  var readout = document.getElementById('chart-readout');
+
+  function select(col) {
+    cols.forEach(function (c) { c.classList.toggle('selected', c === col); });
+    bars.classList.add('has-sel');
+    var d = new Date(col.dataset.day + 'T12:00:00');
+    var label = d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
+    readout.innerHTML =
+      '<span class="rd-day">' + escapeHtml(label) + '</span>' +
+      '<span class="rd-total">' + fmtMoney(parseFloat(col.dataset.total)) + '</span>' +
+      '<span class="rd-split">Nakit/Kart ' + fmtMoney(parseFloat(col.dataset.cash)) +
+      ' · Veresiye ' + fmtMoney(parseFloat(col.dataset.credit)) + '</span>';
+  }
+
+  cols.forEach(function (c) {
+    c.addEventListener('click', function () { select(c); });
+    c.addEventListener('mouseenter', function () { select(c); });
+  });
+
+  select(cols[cols.length - 1]);                       // en son günü varsayılan seç
+  var plot = document.getElementById('plot');
+  plot.scrollLeft = plot.scrollWidth;                  // en yeni günler görünsün
+})();
+</script>
+{% endblock %}

@@ -1,166 +1,271 @@
 {% extends "base.html" %}
-{% block title %}{{ table.name }} - Adisyon{% endblock %}
+{% from "_ui.html" import icon, money %}
+{% block title %}{{ table.name }} · Adisyon{% endblock %}
 {% block content %}
-<div class="order-screen" data-table-id="{{ table.id }}">
-  <div class="order-header">
-    <a href="{{ url_for('tables_view') }}" class="back-link">← Masalar</a>
-    <h1 class="page-title">{{ table.name }}</h1>
+{% set has_images = items_by_cat.values()|sum(start=[])|selectattr('image')|list|length > 0 %}
+<div class="order-screen" id="order-screen">
+  <div class="page-head order-head">
+    <div class="head-left">
+      <a href="{{ url_for('tables_view') }}" class="btn btn-icon btn-ghost" aria-label="Masalara dön">{{ icon('back', 22) }}</a>
+      <div>
+        <h1 class="page-title">{{ table.name }}</h1>
+        <span class="pill pill-free" id="table-pill"><i class="dot"></i><span>Boş</span></span>
+      </div>
+    </div>
   </div>
 
-  <section class="order-current">
-    <h2 class="section-title">Sipariş</h2>
-    <ul class="order-list" id="order-list">
-      <li class="order-empty-row">Henüz sipariş yok</li>
-    </ul>
-    <div class="order-total-row">
-      <span>Toplam</span>
-      <strong id="order-total">0.00</strong>
-    </div>
-    {% if current_role == 'admin' %}
-    <div class="close-actions">
-      <form method="post" action="{{ url_for('close_table', table_id=table.id) }}"
-            onsubmit="return confirm('Bu masanın hesabını kapatmak istediğinize emin misiniz?');">
-        <button type="submit" class="btn btn-danger btn-block" id="close-btn" disabled>Hesabı Kapat</button>
-      </form>
-
-      <button type="button" class="btn btn-block" id="credit-toggle-btn" disabled>Veresiye Yaz</button>
-
-      <div class="credit-form-wrap" id="credit-form-wrap" hidden>
-        <form method="post" action="{{ url_for('close_table_credit', table_id=table.id) }}"
-              onsubmit="return confirm('Bu hesap veresiye olarak yazılsın mı?');">
-          <label>Mevcut veresiye hesabı
-            <select name="credit_account_id">
-              <option value="">— Seç —</option>
-              {% for acc in credit_accounts %}
-              <option value="{{ acc.id }}">{{ acc.name }} ({{ '%.2f'|format(acc.balance) }} borç)</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>veya yeni hesap adı
-            <input type="text" name="new_account_name" placeholder="Ad Soyad">
-          </label>
-          <input type="text" name="new_account_phone" placeholder="Telefon (opsiyonel)">
-          <button type="submit" class="btn btn-primary btn-block">Veresiyeye Yaz</button>
-        </form>
-      </div>
-    </div>
-    {% endif %}
-  </section>
-
-  <section class="menu-picker">
-    <h2 class="section-title">Menüden Ekle</h2>
-    <div class="category-tabs">
-      {% for cat in categories %}
-      <button type="button" class="cat-tab {{ 'active' if loop.first }}" data-cat="{{ cat.id }}">{{ cat.name }}</button>
-      {% endfor %}
-    </div>
-    {% for cat in categories %}
-    <div class="cat-panel {{ 'active' if loop.first }}" data-cat-panel="{{ cat.id }}">
-      {% for item in items_by_cat.get(cat.id, []) %}
-      <div class="menu-item-row">
-        <div class="menu-item-info">
-          <div class="menu-item-name">{{ item.name }}</div>
-          <div class="menu-item-price">{{ '%.2f'|format(item.price) }}</div>
+  <div class="order-layout">
+    <section class="card menu-card" aria-label="Menü">
+      <div class="menu-tools">
+        <div class="input-icon">
+          {{ icon('search', 18) }}
+          <input type="search" class="input" id="menu-search" placeholder="Ürün ara…" autocomplete="off">
         </div>
-        <button type="button" class="btn btn-add" data-add-item="{{ item.id }}">Ekle</button>
+        {% if categories %}
+        <div class="chips cat-tabs" role="tablist">
+          {% for cat in categories %}
+          <button type="button" class="chip cat-tab {{ 'active' if loop.first }}" data-cat="{{ cat.id }}">{{ cat.name }}</button>
+          {% endfor %}
+        </div>
+        {% endif %}
       </div>
-      {% else %}
-      <p class="empty-note">Bu kategoride ürün yok.</p>
-      {% endfor %}
-    </div>
-    {% endfor %}
-  </section>
+
+      <div class="menu-body" id="menu-body">
+        {% for cat in categories %}
+        <div class="cat-panel {{ 'active' if loop.first }}" data-cat-panel="{{ cat.id }}">
+          <div class="cat-heading">{{ cat.name }}</div>
+          <div class="menu-list">
+            {% for item in items_by_cat.get(cat.id, []) %}
+            <div class="menu-item" data-item-name="{{ item.name }}">
+              {% if has_images %}
+              <div class="mi-thumb">{% if item.image %}<img src="{{ url_for('uploaded_file', filename=item.image) }}" alt="" loading="lazy">{% else %}{{ icon('utensils', 20) }}{% endif %}</div>
+              {% endif %}
+              <div class="menu-item-info">
+                <div class="menu-item-name">{{ item.name }}</div>
+                <div class="menu-item-price">{{ money(item.price) }}</div>
+              </div>
+              <span class="in-order" hidden></span>
+              <button type="button" class="btn-add" data-add-item="{{ item.id }}" aria-label="{{ item.name }} ekle">{{ icon('plus', 22) }}</button>
+            </div>
+            {% else %}
+            <p class="empty-note">Bu kategoride ürün yok.</p>
+            {% endfor %}
+          </div>
+        </div>
+        {% else %}
+        <div class="empty">
+          <span class="empty-ico">{{ icon('book', 24) }}</span>
+          <strong>Menü henüz boş</strong>
+          {% if current_role == 'admin' %}<a class="btn btn-primary" href="{{ url_for('admin_menu') }}">Menüyü düzenle</a>{% endif %}
+        </div>
+        {% endfor %}
+        <p class="empty-note" id="no-results" hidden>Aramayla eşleşen ürün yok.</p>
+      </div>
+    </section>
+
+    <aside class="card order-card" id="order-card" aria-label="Adisyon">
+      <div class="card-head">
+        <h2>Adisyon</h2>
+        <span class="count-badge" id="order-count">0</span>
+      </div>
+      <ul class="order-lines" id="order-list">
+        <li class="order-empty-row">{{ icon('receipt', 24) }}<span>Henüz sipariş yok</span></li>
+      </ul>
+      <div class="order-total">
+        <span>Toplam</span>
+        <strong id="order-total">0,00 ₺</strong>
+      </div>
+
+      {% if current_role == 'admin' %}
+      <div class="order-actions">
+        <form method="post" action="{{ url_for('close_table', table_id=table.id) }}"
+              data-confirm="Bu masanın hesabı nakit/kart olarak kapatılacak." data-confirm-title="Hesabı kapat" data-confirm-ok="Hesabı Kapat">
+          <button type="submit" class="btn btn-primary btn-lg btn-block" id="close-btn" disabled>{{ icon('receipt', 20) }} Hesabı Kapat</button>
+        </form>
+
+        <button type="button" class="btn btn-lg btn-block" id="credit-toggle-btn" aria-expanded="false" disabled>{{ icon('wallet', 20) }} Veresiye Yaz</button>
+
+        <div class="credit-panel" id="credit-form-wrap" hidden>
+          <form method="post" action="{{ url_for('close_table_credit', table_id=table.id) }}"
+                data-confirm="Bu hesap veresiye olarak yazılıp masa kapatılacak." data-confirm-title="Veresiyeye yaz" data-confirm-ok="Veresiyeye Yaz"
+                data-require-one="credit_account_id,new_account_name" data-require-msg="Bir veresiye hesabı seçin ya da yeni hesap adı girin.">
+            <label class="field">
+              <span>Mevcut veresiye hesabı</span>
+              <select name="credit_account_id" class="input">
+                <option value="">Hesap seçin…</option>
+                {% for acc in credit_accounts %}
+                <option value="{{ acc.id }}">{{ acc.name }} · {{ money(acc.balance) }} borç</option>
+                {% endfor %}
+              </select>
+            </label>
+            <div class="or-sep">veya yeni hesap oluştur</div>
+            <input type="text" class="input" name="new_account_name" placeholder="Ad Soyad">
+            <input type="text" class="input" name="new_account_phone" placeholder="Telefon (opsiyonel)" inputmode="tel">
+            <button type="submit" class="btn btn-primary btn-block">Veresiyeye Yaz</button>
+          </form>
+        </div>
+      </div>
+      {% endif %}
+    </aside>
+  </div>
+
+  <a href="#order-card" class="order-bar" id="order-bar" hidden>
+    {{ icon('receipt', 20) }}
+    <span class="grow" id="bar-count">0 ürün</span>
+    <strong id="bar-total">0,00 ₺</strong>
+    <span>Adisyon</span>
+  </a>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-const TABLE_ID = {{ table.id }};
-const ORDER_API = `/api/table/${TABLE_ID}/order`;
-const ADD_API = `/api/table/${TABLE_ID}/add_item`;
-const IS_ADMIN = {{ 'true' if current_role == 'admin' else 'false' }};
+(function () {
+  var TABLE_ID = {{ table.id }};
+  var ORDER_API = '/api/table/' + TABLE_ID + '/order';
+  var ADD_API = '/api/table/' + TABLE_ID + '/add_item';
 
-function fmt(n) { return Number(n).toFixed(2); }
+  var $ = function (s) { return document.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
 
-async function refreshOrder() {
-  try {
-    const res = await fetch(ORDER_API);
-    const data = await res.json();
-    const list = document.getElementById('order-list');
-    const totalEl = document.getElementById('order-total');
-    const closeBtn = document.getElementById('close-btn');
-    const creditToggleBtn = document.getElementById('credit-toggle-btn');
+  var screen = $('#order-screen');
+  var listEl = $('#order-list'), totalEl = $('#order-total'), countEl = $('#order-count');
+  var pill = $('#table-pill');
+  var bar = $('#order-bar'), barCount = $('#bar-count'), barTotal = $('#bar-total');
+  var closeBtn = $('#close-btn'), creditBtn = $('#credit-toggle-btn'), creditWrap = $('#credit-form-wrap');
 
-    if (!data.open || data.items.length === 0) {
-      list.innerHTML = '<li class="order-empty-row">Henüz sipariş yok</li>';
-      totalEl.textContent = '0.00';
-      if (closeBtn) closeBtn.disabled = true;
-      if (creditToggleBtn) creditToggleBtn.disabled = true;
+  var EMPTY = '<li class="order-empty-row">{{ icon("receipt", 24)|replace("\n", "") }}<span>Henüz sipariş yok</span></li>';
+  var X_ICON = '<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+
+  var lastSig = '';
+
+  function lineHtml(it) {
+    var meta = [];
+    if (it.note) meta.push(escapeHtml(it.note));
+    if (it.added_by) meta.push('ekleyen: ' + escapeHtml(it.added_by));
+    return '<li class="order-line">' +
+      '<span class="ol-qty">' + it.quantity + '×</span>' +
+      '<div><div class="ol-name">' + escapeHtml(it.item_name) + '</div>' +
+      (meta.length ? '<div class="ol-meta">' + meta.join(' · ') + '</div>' : '') + '</div>' +
+      '<div class="ol-price">' + fmtMoney(it.unit_price * it.quantity) + '</div>' +
+      '<button type="button" class="ol-remove" data-item-id="' + it.id + '" aria-label="Kalemi kaldır">' + X_ICON + '</button>' +
+      '</li>';
+  }
+
+  function updateBadges(items) {
+    var counts = {};
+    items.forEach(function (it) { counts[it.item_name] = (counts[it.item_name] || 0) + it.quantity; });
+    $$('.menu-item').forEach(function (row) {
+      var n = counts[row.dataset.itemName] || 0;
+      var b = row.querySelector('.in-order');
+      b.hidden = n === 0;
+      b.textContent = '×' + n;
+    });
+  }
+
+  function render(data) {
+    var items = data.items || [];
+    var open = !!data.open && items.length > 0;
+    var qty = items.reduce(function (s, i) { return s + i.quantity; }, 0);
+
+    pill.className = 'pill ' + (open ? 'pill-occupied' : 'pill-free');
+    pill.querySelector('span').textContent = open ? 'Dolu' : 'Boş';
+    countEl.textContent = qty;
+    totalEl.textContent = fmtMoney(data.total || 0);
+    bar.hidden = !open;
+    barCount.textContent = qty + ' ürün';
+    barTotal.textContent = fmtMoney(data.total || 0);
+    if (closeBtn) closeBtn.disabled = !open;
+    if (creditBtn) {
+      creditBtn.disabled = !open;
+      if (!open && creditWrap) { creditWrap.hidden = true; creditBtn.setAttribute('aria-expanded', 'false'); }
+    }
+
+    var sig = JSON.stringify(items);
+    if (sig === lastSig) return;       // değişiklik yoksa DOM'u yeniden kurma (titreme/kaydırma sıçraması olmasın)
+    lastSig = sig;
+    listEl.innerHTML = open ? items.map(lineHtml).join('') : EMPTY;
+    updateBadges(items);
+  }
+
+  function refreshOrder() {
+    return fetch(ORDER_API, { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(render)
+      .catch(function () { /* geçici bağlantı sorunu: bir sonraki turda yeniden denenir */ });
+  }
+
+  /* ürün ekle */
+  document.addEventListener('click', function (e) {
+    var add = e.target.closest('[data-add-item]');
+    if (add) {
+      var row = add.closest('.menu-item');
+      var name = row ? row.dataset.itemName : 'Ürün';
+      add.disabled = true;
+      fetch(ADD_API, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ menu_item_id: add.dataset.addItem, quantity: 1 })
+      }).then(function (r) {
+        if (!r.ok) throw new Error('add failed');
+        showToast(name + ' eklendi');
+        add.classList.remove('pulse'); void add.offsetWidth; add.classList.add('pulse');
+        return refreshOrder();
+      }).catch(function () {
+        showToast('Ürün eklenemedi, tekrar deneyin.', 'error');
+      }).then(function () { add.disabled = false; });
       return;
     }
 
-    list.innerHTML = data.items.map(it => `
-      <li class="order-row">
-        <div class="order-row-main">
-          <span class="order-row-qty">${it.quantity}×</span>
-          <span class="order-row-name">${it.item_name}</span>
-        </div>
-        <div class="order-row-side">
-          <span class="order-row-price">${fmt(it.unit_price * it.quantity)}</span>
-          <button type="button" class="cancel-item" data-item-id="${it.id}" title="Kaldır">✕</button>
-        </div>
-        ${it.note ? `<div class="order-row-note">${it.note}</div>` : ''}
-      </li>
-    `).join('');
-    totalEl.textContent = fmt(data.total);
-    if (closeBtn) closeBtn.disabled = false;
-    if (creditToggleBtn) creditToggleBtn.disabled = false;
-
-    list.querySelectorAll('.cancel-item').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        await fetch(`/api/order_item/${btn.dataset.itemId}/cancel`, { method: 'POST' });
-        refreshOrder();
-      });
-    });
-  } catch (e) { /* sessizce yeniden dene */ }
-}
-
-document.querySelectorAll('[data-add-item]').forEach(btn => {
-  btn.addEventListener('click', async () => {
-    btn.disabled = true;
-    btn.textContent = '...';
-    try {
-      await fetch(ADD_API, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ menu_item_id: btn.dataset.addItem, quantity: 1 })
-      });
-      await refreshOrder();
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Ekle';
+    var rm = e.target.closest('.ol-remove');
+    if (rm) {
+      rm.disabled = true;
+      fetch('/api/order_item/' + rm.dataset.itemId + '/cancel', { method: 'POST', credentials: 'same-origin' })
+        .then(function () { showToast('Kalem kaldırıldı'); return refreshOrder(); })
+        .catch(function () { showToast('Kalem kaldırılamadı.', 'error'); rm.disabled = false; });
     }
   });
-});
 
-const creditToggleBtn = document.getElementById('credit-toggle-btn');
-const creditFormWrap = document.getElementById('credit-form-wrap');
-if (creditToggleBtn && creditFormWrap) {
-  creditToggleBtn.addEventListener('click', () => {
-    creditFormWrap.hidden = !creditFormWrap.hidden;
+  /* kategori sekmeleri */
+  $$('.cat-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      $$('.cat-tab').forEach(function (t) { t.classList.remove('active'); });
+      $$('.cat-panel').forEach(function (p) { p.classList.remove('active'); });
+      tab.classList.add('active');
+      $('.cat-panel[data-cat-panel="' + tab.dataset.cat + '"]').classList.add('active');
+    });
   });
-}
 
-document.querySelectorAll('.cat-tab').forEach(tab => {
-  tab.addEventListener('click', () => {
-    document.querySelectorAll('.cat-tab').forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('.cat-panel').forEach(p => p.classList.remove('active'));
-    tab.classList.add('active');
-    document.querySelector(`.cat-panel[data-cat-panel="${tab.dataset.cat}"]`).classList.add('active');
+  /* arama (tüm kategorilerde) */
+  var search = $('#menu-search'), noResults = $('#no-results');
+  search.addEventListener('input', function () {
+    var q = search.value.trim().toLocaleLowerCase('tr');
+    var any = false;
+    screen.classList.toggle('searching', q !== '');
+    $$('.cat-panel').forEach(function (panel) {
+      var visible = 0;
+      panel.querySelectorAll('.menu-item').forEach(function (row) {
+        var match = q === '' || row.dataset.itemName.toLocaleLowerCase('tr').indexOf(q) !== -1;
+        row.hidden = !match;
+        if (match) visible++;
+      });
+      panel.hidden = q !== '' && visible === 0;
+      if (q !== '' && visible > 0) any = true;
+    });
+    noResults.hidden = q === '' || any;
   });
-});
 
-refreshOrder();
-setInterval(refreshOrder, 3000);
+  /* veresiye paneli aç/kapat */
+  if (creditBtn && creditWrap) {
+    creditBtn.addEventListener('click', function () {
+      creditWrap.hidden = !creditWrap.hidden;
+      creditBtn.setAttribute('aria-expanded', String(!creditWrap.hidden));
+      if (!creditWrap.hidden) creditWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }
+
+  refreshOrder();
+  setInterval(refreshOrder, 3000);
+})();
 </script>
 {% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon %}
+{% block title %}Giriş · Adisyon{% endblock %}
+{% block content %}
+<div class="auth">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <span class="auth-mark">{{ icon('utensils', 28) }}</span>
+      <h1>ADİSYON</h1>
+      <p>Masa siparişi yönetimi</p>
+    </div>
+    <form method="post" class="auth-form">
+      <label class="field">
+        <span>Kullanıcı adı</span>
+        <div class="input-icon">
+          {{ icon('user', 18) }}
+          <input type="text" class="input" name="username" autocomplete="username" autocapitalize="none" required autofocus>
+        </div>
+      </label>
+      <label class="field">
+        <span>Şifre</span>
+        <div class="input-icon">
+          {{ icon('lock', 18) }}
+          <input type="password" class="input" name="password" autocomplete="current-password" required>
+          <button type="button" class="reveal" data-reveal aria-label="Şifreyi göster/gizle">{{ icon('eye', 18) }}</button>
+        </div>
+      </label>
+      <button type="submit" class="btn btn-primary btn-lg btn-block">Giriş yap</button>
+    </form>
+    <p class="auth-foot">Hesabınız yoksa yöneticinize başvurun.</p>
+  </div>
+</div>
+{% endblock %}

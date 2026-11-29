@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon %}
+{% block title %}Garsonlar · Adisyon{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Kullanıcı Hesapları</h1>
+    <p class="page-sub">{{ users|length }} hesap</p>
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('add_waiter') }}" class="card inline-form">
+  <input type="text" class="input" name="username" placeholder="Kullanıcı adı" autocapitalize="none" required>
+  <input type="password" class="input" name="password" placeholder="Şifre" required>
+  <select name="role" class="input" aria-label="Rol">
+    <option value="waiter">Garson</option>
+    <option value="admin">Yönetici</option>
+  </select>
+  <button type="submit" class="btn btn-primary">{{ icon('plus', 18) }} Hesap oluştur</button>
+</form>
+
+<div class="card">
+  {% for u in users %}
+  <div class="user-row">
+    <span class="avatar avatar-lg">{{ u.username[0]|upper }}</span>
+    <div class="user-info">
+      <strong>{{ u.username }}</strong>
+      <span class="pill {{ 'pill-admin' if u.role == 'admin' else '' }}">{{ 'Yönetici' if u.role == 'admin' else 'Garson' }}</span>
+      {% if u.id == session.get('user_id') %}<span class="muted">(siz)</span>{% endif %}
+    </div>
+    {% if u.id != session.get('user_id') %}
+    <form method="post" action="{{ url_for('delete_waiter', user_id=u.id) }}"
+          data-confirm="“{{ u.username }}” hesabı silinecek." data-confirm-title="Hesabı sil" data-confirm-ok="Sil" data-confirm-tone="danger">
+      <button type="submit" class="btn btn-danger btn-sm btn-icon" aria-label="{{ u.username }} hesabını sil">{{ icon('trash', 16) }}</button>
+    </form>
+    {% else %}<span></span>{% endif %}
+
+    <details>
+      <summary class="btn btn-sm">{{ icon('key', 16) }} Şifre değiştir</summary>
+      <form method="post" action="{{ url_for('change_user_password', user_id=u.id) }}" class="pw-form">
+        <input type="password" class="input" name="password" placeholder="Yeni şifre (en az 4 karakter)" minlength="4" autocomplete="new-password" required>
+        <button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
+      </form>
+    </details>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

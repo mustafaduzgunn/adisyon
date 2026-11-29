@@ -1,0 +1,126 @@
+{% from "_ui.html" import icon %}
+{% set ep = request.endpoint %}
+{% set logged_in = session.get('user_id') %}
+{% set is_admin = session.get('role') == 'admin' %}
+<!DOCTYPE html>
+<html lang="tr" data-mode="auto" data-theme="light" data-accent="amber">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F3F4F7">
+<title>{% block title %}Adisyon{% endblock %}</title>
+<script>
+  /* Tema, sayfa çizilmeden önce uygulanır (ilk karede renk titremesini önler) */
+  (function () {
+    try {
+      var r = document.documentElement;
+      var m = localStorage.getItem('adisyon.mode') || 'auto';
+      var a = localStorage.getItem('adisyon.accent') || 'amber';
+      var d = m === 'dark' || (m === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      r.dataset.mode = m; r.dataset.accent = a; r.dataset.theme = d ? 'dark' : 'light';
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=3">
+</head>
+<body class="{{ 'is-admin' if is_admin else ('is-waiter' if logged_in else 'is-guest') }}">
+
+{% if is_admin %}
+<nav class="nav" aria-label="Ana menü">
+  <a class="brand nav-brand" href="{{ url_for('tables_view') }}">
+    <span class="brand-mark">{{ icon('utensils', 18) }}</span><span>ADİSYON</span>
+  </a>
+
+  <div class="nav-label">Servis</div>
+  <a href="{{ url_for('tables_view') }}" class="{{ 'active' if ep in ('tables_view', 'table_detail') }}">
+    <i class="nav-ico">{{ icon('grid', 20) }}</i><span>Masalar</span>
+  </a>
+
+  <div class="nav-label">Yönetim</div>
+  <a href="{{ url_for('admin_menu') }}" class="{{ 'active' if ep == 'admin_menu' }}">
+    <i class="nav-ico">{{ icon('book', 20) }}</i><span>Menü</span>
+  </a>
+  <a href="{{ url_for('admin_tables') }}" class="{{ 'active' if ep == 'admin_tables' }}">
+    <i class="nav-ico">{{ icon('sliders', 20) }}</i><span>Masa Ayarı</span>
+  </a>
+  <a href="{{ url_for('admin_waiters') }}" class="{{ 'active' if ep == 'admin_waiters' }}">
+    <i class="nav-ico">{{ icon('users', 20) }}</i><span>Garsonlar</span>
+  </a>
+
+  <div class="nav-label">Finans</div>
+  <a href="{{ url_for('admin_earnings') }}" class="{{ 'active' if ep == 'admin_earnings' }}">
+    <i class="nav-ico">{{ icon('trend', 20) }}</i><span>Kazanç</span>
+  </a>
+  <a href="{{ url_for('admin_credit_accounts') }}" class="{{ 'active' if ep == 'admin_credit_accounts' }}">
+    <i class="nav-ico">{{ icon('wallet', 20) }}</i><span>Veresiye</span>
+  </a>
+</nav>
+{% endif %}
+
+<div class="main {{ 'has-nav' if is_admin }}">
+  {% if logged_in %}
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('tables_view') }}">
+      <span class="brand-mark">{{ icon('utensils', 18) }}</span><span>ADİSYON</span>
+    </a>
+    <div class="topbar-right">
+      <button type="button" class="btn btn-ghost btn-icon" data-theme-trigger aria-label="Tema ayarları" title="Tema">{{ icon('palette', 20) }}</button>
+      <div class="user-chip">
+        <span class="avatar">{{ (session.get('username') or '?')[0]|upper }}</span>
+        <span class="user-meta"><strong>{{ session.get('username') }}</strong><span>{{ 'Yönetici' if is_admin else 'Garson' }}</span></span>
+      </div>
+      <a href="{{ url_for('logout') }}" class="btn btn-ghost btn-icon" aria-label="Çıkış yap" title="Çıkış yap">{{ icon('logout', 20) }}</a>
+    </div>
+  </header>
+  {% else %}
+  <button type="button" class="btn btn-icon guest-theme" data-theme-trigger aria-label="Tema ayarları" title="Tema">{{ icon('palette', 20) }}</button>
+  {% endif %}
+
+  <main class="content">
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<div class="toast-stack" id="toast-stack" aria-live="polite">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+    <div class="toast toast-{{ 'error' if category == 'error' else 'success' }}" role="status">
+      {{ icon('alert' if category == 'error' else 'ok', 18) }}<span>{{ message }}</span>
+      <button type="button" class="toast-close" aria-label="Kapat">{{ icon('x', 16) }}</button>
+    </div>
+    {% endfor %}
+  {% endwith %}
+</div>
+
+<div class="theme-pop" id="theme-pop" hidden role="dialog" aria-label="Tema ayarları">
+  <div class="tp-title">Görünüm</div>
+  <div class="seg">
+    <button type="button" class="seg-btn" data-mode="light" aria-pressed="false">{{ icon('sun', 18) }}Açık</button>
+    <button type="button" class="seg-btn" data-mode="dark" aria-pressed="false">{{ icon('moon', 18) }}Koyu</button>
+    <button type="button" class="seg-btn" data-mode="auto" aria-pressed="false">{{ icon('monitor', 18) }}Otomatik</button>
+  </div>
+  <div class="tp-title">Vurgu rengi</div>
+  <div class="swatches">
+    <button type="button" class="swatch" data-accent="amber" style="--sw:#F59E0B" aria-label="Kehribar" title="Kehribar" aria-pressed="false"></button>
+    <button type="button" class="swatch" data-accent="emerald" style="--sw:#10B981" aria-label="Zümrüt" title="Zümrüt" aria-pressed="false"></button>
+    <button type="button" class="swatch" data-accent="ocean" style="--sw:#2563EB" aria-label="Okyanus" title="Okyanus" aria-pressed="false"></button>
+    <button type="button" class="swatch" data-accent="rose" style="--sw:#E11D48" aria-label="Gül" title="Gül" aria-pressed="false"></button>
+    <button type="button" class="swatch" data-accent="violet" style="--sw:#7C3AED" aria-label="Mor" title="Mor" aria-pressed="false"></button>
+  </div>
+</div>
+
+<div class="modal" id="confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="modal-dialog">
+    <h2 class="modal-title" id="confirm-title">Emin misiniz?</h2>
+    <p class="modal-text" id="confirm-text"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="confirm-cancel">Vazgeç</button>
+      <button type="button" class="btn btn-primary" id="confirm-ok">Onayla</button>
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='app.js') }}?v=3"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
