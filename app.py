@@ -17,12 +17,13 @@ import csv
 import io
 import os
 import sqlite3
+import uuid
 from datetime import datetime, timedelta
 from functools import wraps
 
 from flask import (
     Flask, g, render_template, request, redirect, url_for,
-    session, jsonify, flash, Response
+    session, jsonify, flash, Response, send_from_directory
 )
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -39,6 +40,11 @@ DB_PATH = os.path.join(BASE_DIR, "adisyon.db")
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "lutfen-bu-anahtari-degistirin")
+app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024  # yüklenen dosya üst sınırı: 8 MB
+
+# Ürün fotoğrafları kod klasöründen ayrı tutulur (dosyaları güncellerken silinmesin)
+UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 # Türkçe karakterlerin (ş, ğ, ı, İ ...) PDF çıktısında doğru görünmesi için
 # DejaVu Sans gömülür; font dosyaları bulunamazsa sessizce standart fonta düşer.
@@ -104,7 +110,8 @@ def init_db():
             category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
             name TEXT NOT NULL,
             price REAL NOT NULL,
-            active INTEGER NOT NULL DEFAULT 1
+            active INTEGER NOT NULL DEFAULT 1,
+            image TEXT
         );
 
         CREATE TABLE IF NOT EXISTS orders (
@@ -122,7 +129,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS order_items (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-            menu_item_id INTEGER NOT NULL REFERENCES menu_items(id),
+            menu_item_id INTEGER,
             item_name TEXT NOT NULL,
             unit_price REAL NOT NULL,
             quantity INTEGER NOT NULL,
@@ -218,6 +225,46 @@ def migrate_db():
         db.execute("ALTER TABLE orders ADD COLUMN payment_type TEXT NOT NULL DEFAULT 'cash'")
     if "credit_account_id" not in order_cols:
         db.execute("ALTER TABLE orders ADD COLUMN credit_account_id INTEGER")
+
+    item_cols = [r[1] for r in db.execute("PRAGMA table_info(menu_items)").fetchall()]
+    if "image" not in item_cols:
+        db.execute("ALTER TABLE menu_items ADD COLUMN image TEXT")
+
+    # Eski şemada order_items.menu_item_id, menu_items tablosuna sıkı (NOT NULL)
+    # bir foreign key ile bağlıydı; bu, daha önce sipariş edilmiş bir ürünün
+    # (veya kategorisinin) silinmesini engelliyordu. Sipariş satırları ürün
+    # adını/fiyatını zaten kendi içinde sakladığı için bu bağı gevşetiyoruz.
+    fk_list = db.execute("PRAGMA foreign_key_list(order_items)").fetchall()
+    has_strict_menu_fk = any(row[2] == "menu_items" for row in fk_list)
+    if has_strict_menu_fk:
+        db.executescript(
+            """
+            ALTER TABLE order_items RENAME TO order_items_old;
+
+            CREATE TABLE order_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+                menu_item_id INTEGER,
+                item_name TEXT NOT NULL,
+                unit_price REAL NOT NULL,
+                quantity INTEGER NOT NULL,
+                note TEXT DEFAULT '',
+                added_by TEXT,
+                created_at TEXT NOT NULL,
+                cancelled INTEGER NOT NULL DEFAULT 0
+            );
+
+            INSERT INTO order_items
+                (id, order_id, menu_item_id, item_name, unit_price, quantity,
+                 note, added_by, created_at, cancelled)
+            SELECT
+                id, order_id, menu_item_id, item_name, unit_price, quantity,
+                note, added_by, created_at, cancelled
+            FROM order_items_old;
+
+            DROP TABLE order_items_old;
+            """
+        )
 
     db.commit()
     db.close()
@@ -724,6 +771,80 @@ def export_menu_pdf():
 
 
 # ---------------------------------------------------------------------------
+# Ürün fotoğrafları
+# ---------------------------------------------------------------------------
+
+def _detect_image_ext(data):
+    """Dosya uzantısına değil, gerçek içeriğe (imza baytlarına) bakar."""
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+def _remove_image_file(name):
+    if not name or os.path.basename(name) != name:
+        return
+    try:
+        os.remove(os.path.join(UPLOAD_DIR, name))
+    except OSError:
+        pass
+
+
+@app.route("/uploads/<path:filename>")
+@login_required
+def uploaded_file(filename):
+    return send_from_directory(UPLOAD_DIR, filename, max_age=60 * 60 * 24 * 30)
+
+
+@app.route("/admin/item/<int:item_id>/image", methods=["POST"])
+@admin_required
+def upload_item_image(item_id):
+    db = get_db()
+    item = db.execute("SELECT id, image FROM menu_items WHERE id=?", (item_id,)).fetchone()
+    if not item:
+        return jsonify({"error": "Ürün bulunamadı."}), 404
+
+    f = request.files.get("image")
+    data = f.read() if f else b""
+    if not data:
+        return jsonify({"error": "Dosya seçilmedi."}), 400
+    ext = _detect_image_ext(data)
+    if not ext:
+        return jsonify({"error": "Yalnızca JPG, PNG veya WEBP yükleyebilirsiniz."}), 400
+
+    name = uuid.uuid4().hex + ext
+    with open(os.path.join(UPLOAD_DIR, name), "wb") as out:
+        out.write(data)
+    db.execute("UPDATE menu_items SET image=? WHERE id=?", (name, item_id))
+    db.commit()
+    _remove_image_file(item["image"])
+    flash("Ürün fotoğrafı güncellendi.", "success")
+    return jsonify({"ok": True, "image": name})
+
+
+@app.route("/admin/item/<int:item_id>/image/delete", methods=["POST"])
+@admin_required
+def delete_item_image(item_id):
+    db = get_db()
+    item = db.execute("SELECT image FROM menu_items WHERE id=?", (item_id,)).fetchone()
+    if item and item["image"]:
+        db.execute("UPDATE menu_items SET image=NULL WHERE id=?", (item_id,))
+        db.commit()
+        _remove_image_file(item["image"])
+        flash("Ürün fotoğrafı kaldırıldı.", "success")
+    return redirect(url_for("admin_menu"))
+
+
+@app.errorhandler(413)
+def too_large(e):
+    return jsonify({"error": "Dosya çok büyük (en fazla 8 MB)."}), 413
+
+
+# ---------------------------------------------------------------------------
 # Yönetici: Menü yönetimi
 # ---------------------------------------------------------------------------
 
@@ -758,8 +879,12 @@ def add_category():
 @admin_required
 def delete_category(cat_id):
     db = get_db()
+    images = [r["image"] for r in db.execute(
+        "SELECT image FROM menu_items WHERE category_id=?", (cat_id,)).fetchall()]
     db.execute("DELETE FROM categories WHERE id=?", (cat_id,))
     db.commit()
+    for img in images:
+        _remove_image_file(img)
     flash("Kategori ve altındaki ürünler silindi.", "success")
     return redirect(url_for("admin_menu"))
 
@@ -809,8 +934,11 @@ def update_item(item_id):
 @admin_required
 def delete_item(item_id):
     db = get_db()
+    row = db.execute("SELECT image FROM menu_items WHERE id=?", (item_id,)).fetchone()
     db.execute("DELETE FROM menu_items WHERE id=?", (item_id,))
     db.commit()
+    if row:
+        _remove_image_file(row["image"])
     flash("Ürün silindi.", "success")
     return redirect(url_for("admin_menu"))
 
